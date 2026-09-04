@@ -85,129 +85,12 @@ module.exports = {
   getCookieConsents,
 };*/}
 
-const nodemailer = require("nodemailer");
-const CookieConsent = require("../models/cookieConsent.model");
+const CookieConsent =
+  require("../models/cookieConsent.model");
 
-/* =========================================================
-   MAIL CONFIGURATION
-========================================================= */
-
-const mailTransporter = nodemailer.createTransport({
-  service: "gmail",
-
-  auth: {
-    user: process.env.MAIL_USER,
-    pass: process.env.MAIL_APP_PASSWORD,
-  },
-});
-
-/* =========================================================
-   FORMAT VALUE SAFELY FOR EMAIL
-========================================================= */
-
-const formatValue = (value) => {
-  if (value === null || value === undefined || value === "") {
-    return "Not Available";
-  }
-
-  if (typeof value === "boolean") {
-    return value ? "Yes" : "No";
-  }
-
-  return String(value);
-};
-
-/* =========================================================
-   SEND COOKIE CONSENT EMAIL
-========================================================= */
-
-const sendConsentEmail = async (consent) => {
-  const consentData =
-    typeof consent.toObject === "function"
-      ? consent.toObject()
-      : consent;
-
-  const rows = Object.entries(consentData)
-    .map(
-      ([key, value]) => `
-        <tr>
-          <td style="
-            padding: 10px;
-            border: 1px solid #dddddd;
-            font-weight: 600;
-            text-transform: capitalize;
-          ">
-            ${key.replace(/_/g, " ")}
-          </td>
-
-          <td style="
-            padding: 10px;
-            border: 1px solid #dddddd;
-          ">
-            ${formatValue(value)}
-          </td>
-        </tr>
-      `
-    )
-    .join("");
-
-  await mailTransporter.sendMail({
-    from: `"Thetavega Website" <${process.env.MAIL_USER}>`,
-    to: process.env.MAIL_TO || "ttpldevelopers@gmail.com",
-    subject: `New Cookie Consent - ${
-      consentData.consent_type || "Unknown"
-    }`,
-
-    text: `
-A new cookie consent record has been saved.
-
-${Object.entries(consentData)
-  .map(
-    ([key, value]) =>
-      `${key.replace(/_/g, " ")}: ${formatValue(value)}`
-  )
-  .join("\n")}
-    `,
-
-    html: `
-      <div style="
-        max-width: 700px;
-        margin: auto;
-        font-family: Arial, sans-serif;
-        color: #1f2937;
-      ">
-        <h2 style="color: #0f2742;">
-          New Cookie Consent Received
-        </h2>
-
-        <p>
-          A new cookie consent record has been saved successfully
-          in the database.
- database database.
-        </p>
-
-        <table style="
-          width: 100%;
-          border-collapse: collapse;
-          margin-top: 20px;
-        ">
-          <tbody>
-            ${rows}
-          </tbody>
-        </table>
-
-        <p style="
-          margin-top: 20px;
-          color: #6b7280;
-          font-size: 12px;
-        ">
-          This is an automatically generated email from the
-          Thetavega website.
-        </p>
-      </div>
-    `,
-  });
-};
+const {
+  sendDataEmail,
+} = require("../services/mail.service");
 
 /* =========================================================
    CREATE COOKIE CONSENT
@@ -221,12 +104,18 @@ const createCookieConsent = async (req, res) => {
       marketing,
       country,
       city,
+      latitude,
+      longitude,
+      location_permission,
       browser,
       os,
       device,
     } = req.body;
 
+    /* ================= IP ADDRESS ================= */
+
     let ip_address =
+      req.headers["cf-connecting-ip"] ||
       req.headers["x-forwarded-for"] ||
       req.socket.remoteAddress ||
       null;
@@ -240,62 +129,103 @@ const createCookieConsent = async (req, res) => {
         .trim();
     }
 
-    /*
-      First save the consent in the database.
-    */
+    /* ================= SAVE IN DATABASE ================= */
 
-    const consent = await CookieConsent.create({
-      consent_type: consent_type || null,
+    const consent =
+      await CookieConsent.create({
+        consent_type:
+          consent_type || null,
 
-      analytics:
-        typeof analytics === "boolean"
-          ? analytics
-          : false,
+        analytics:
+          typeof analytics === "boolean"
+            ? analytics
+            : false,
 
-      marketing:
-        typeof marketing === "boolean"
-          ? marketing
-          : false,
+        marketing:
+          typeof marketing === "boolean"
+            ? marketing
+            : false,
 
-      ip_address,
-      country: country || null,
-      city: city || null,
-      browser: browser || null,
-      os: os || null,
-      device: device || null,
-    });
+        ip_address,
 
-    /*
-      Send the complete saved database record by email.
+        country:
+          country || null,
 
-      Email failure does not remove or invalidate the saved
-      consent record.
-    */
+        city:
+          city || null,
+
+        latitude:
+          typeof latitude === "number"
+            ? latitude
+            : null,
+
+        longitude:
+          typeof longitude === "number"
+            ? longitude
+            : null,
+
+        location_permission:
+          location_permission ||
+          "NOT_REQUESTED",
+
+        browser:
+          browser || null,
+
+        os:
+          os || null,
+
+        device:
+          device || null,
+      });
+
+    /* ================= SEND THROUGH BREVO API ================= */
 
     let emailSent = false;
     let emailError = null;
 
     try {
-      await sendConsentEmail(consent);
+      const savedConsentData =
+        typeof consent.toObject ===
+        "function"
+          ? consent.toObject()
+          : consent;
+
+      await sendDataEmail({
+        subject:
+          `New Cookie Consent - ${
+            consent.consent_type ||
+            "Unknown"
+          }`,
+
+        heading:
+          "New Cookie Consent Received",
+
+        data: savedConsentData,
+      });
+
       emailSent = true;
 
       console.log(
-        `Cookie consent email sent for record: ${consent._id}`
+        `Cookie consent email sent through Brevo: ${consent._id}`
       );
     } catch (error) {
       emailError = error.message;
 
       console.error(
-        "Cookie consent email error:",
-        error
+        "Cookie consent Brevo email error:",
+        error.message
       );
     }
 
+    /* ================= RESPONSE ================= */
+
     return res.status(201).json({
       success: true,
+
       message: emailSent
         ? "Cookie consent saved and email sent successfully"
         : "Cookie consent saved, but email could not be sent",
+
       email_sent: emailSent,
       email_error: emailError,
       data: consent,
@@ -308,7 +238,8 @@ const createCookieConsent = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to save cookie consent",
+      message:
+        "Failed to save cookie consent",
       error: error.message,
     });
   }
@@ -320,13 +251,15 @@ const createCookieConsent = async (req, res) => {
 
 const getCookieConsents = async (req, res) => {
   try {
-    const consents = await CookieConsent.find().sort({
-      created_at: -1,
-    });
+    const consents =
+      await CookieConsent.find().sort({
+        created_at: -1,
+      });
 
     return res.status(200).json({
       success: true,
-      message: "Cookie consents fetched successfully",
+      message:
+        "Cookie consents fetched successfully",
       data: consents,
     });
   } catch (error) {
@@ -337,7 +270,8 @@ const getCookieConsents = async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Failed to fetch cookie consents",
+      message:
+        "Failed to fetch cookie consents",
       error: error.message,
     });
   }
