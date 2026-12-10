@@ -40,4 +40,42 @@ router.patch(
   )
 );
 
+/* ================= DELETE ================= */
+
+router.delete("/:id", requirePortalToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!/^[a-fA-F0-9]{24}$/.test(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid contact enquiry ID",
+      });
+    }
+
+    const deletedContact =
+      await ContactMessage.findByIdAndDelete(id);
+
+    if (!deletedContact) {
+      return res.status(404).json({
+        success: false,
+        message: "Contact enquiry not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Contact enquiry deleted successfully",
+    });
+
+  } catch (error) {
+    console.error("Delete contact enquiry error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete contact enquiry",
+    });
+  }
+});
+
 module.exports = router;
