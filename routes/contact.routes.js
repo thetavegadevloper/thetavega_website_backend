@@ -1,7 +1,6 @@
 const express = require("express");
-const router = express.Router();
 
-const requirePortalToken = require("../middleware/requirePortalToken");
+const router = express.Router();
 
 const {
   makeStatusHandler,
@@ -17,22 +16,6 @@ const {
 
 console.log("✅ contact.routes.js loaded");
 
-// Token not required for local development.
-// Render production remains protected.
-const portalAccess = (req, res, next) => {
-  if (
-    process.env.NODE_ENV !== "production" &&
-    process.env.RENDER !== "true" &&
-    ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-      req.socket.remoteAddress
-    )
-  ) {
-    return next();
-  }
-
-  return requirePortalToken(req, res, next);
-};
-
 /* ================= CREATE ================= */
 
 router.post("/", (req, res, next) => {
@@ -42,13 +25,12 @@ router.post("/", (req, res, next) => {
 
 /* ================= GET ================= */
 
-router.get("/", portalAccess, getContactMessages);
+router.get("/", getContactMessages);
 
 /* ================= UPDATE STATUS ================= */
 
 router.patch(
   "/:id/status",
-  requirePortalToken,
   makeStatusHandler(
     ContactMessage,
     "lead_status",
@@ -58,7 +40,7 @@ router.patch(
 
 /* ================= DELETE ================= */
 
-router.delete("/:id", portalAccess, async (req, res) => {
+router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -89,7 +71,10 @@ router.delete("/:id", portalAccess, async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Delete contact enquiry error:", error);
+    console.error(
+      "Delete contact enquiry error:",
+      error
+    );
 
     return res.status(500).json({
       success: false,

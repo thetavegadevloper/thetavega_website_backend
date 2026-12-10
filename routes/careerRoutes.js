@@ -5,8 +5,6 @@ const {
   getCareerApplications,
 } = require("../controllers/careerController");
 
-const requirePortalToken = require("../middleware/requirePortalToken");
-
 const {
   makeStatusHandler,
   CAREER_STATES,
@@ -16,35 +14,18 @@ const CareerApplication = require("../models/CareerApplication");
 
 const router = express.Router();
 
-// Token not required for local development.
-// Render production remains protected.
-const portalAccess = (req, res, next) => {
-  if (
-    process.env.NODE_ENV !== "production" &&
-    process.env.RENDER !== "true" &&
-    ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
-      req.socket.remoteAddress
-    )
-  ) {
-    return next();
-  }
-
-  return requirePortalToken(req, res, next);
-};
-
 /* ================= CREATE ================= */
 
 router.post("/", createCareerApplication);
 
 /* ================= GET ================= */
 
-router.get("/", portalAccess, getCareerApplications);
+router.get("/", getCareerApplications);
 
 /* ================= UPDATE STATUS ================= */
 
 router.patch(
   "/:id/status",
-  requirePortalToken,
   makeStatusHandler(
     CareerApplication,
     "status",
@@ -55,7 +36,7 @@ router.patch(
 
 /* ================= DELETE ================= */
 
-router.delete("/:id", portalAccess, async (req, res) => {
+router.delete("/:id", async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -86,7 +67,10 @@ router.delete("/:id", portalAccess, async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Delete career application error:", error);
+    console.error(
+      "Delete career application error:",
+      error
+    );
 
     return res.status(500).json({
       success: false,
