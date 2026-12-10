@@ -38,6 +38,13 @@ const contactMessageSchema = new mongoose.Schema(
       maxlength: 250,
     },
 
+    lead_status: {
+      type: String,
+      enum: ["new", "qualified", "quotation", "order", "closed_lost"],
+      default: "new",
+    },
+    lead_status_updated_at: { type: Date, default: null },
+
     message: {
       type: String,
       required: true,

@@ -145,10 +145,7 @@ const createContactMessage = async (req, res) => {
           String(message).trim(),
       });
 
-    console.log(
-      "SAVED CONTACT IN MONGODB:",
-      contact
-    );
+    console.log("Contact saved:", contact._id);
 
     /* ================= SEND EMAIL ================= */
 

@@ -9,6 +9,6 @@ const {
 
 router.post("/", createCookieConsent);
 
-router.get("/", getCookieConsents);
+router.get("/", require("../middleware/requirePortalToken"), getCookieConsents);
 
 module.exports = router;
