@@ -17,6 +17,22 @@ const {
 
 console.log("✅ contact.routes.js loaded");
 
+// Token not required for local development.
+// Render production remains protected.
+const portalAccess = (req, res, next) => {
+  if (
+    process.env.NODE_ENV !== "production" &&
+    process.env.RENDER !== "true" &&
+    ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+      req.socket.remoteAddress
+    )
+  ) {
+    return next();
+  }
+
+  return requirePortalToken(req, res, next);
+};
+
 /* ================= CREATE ================= */
 
 router.post("/", (req, res, next) => {
@@ -26,7 +42,7 @@ router.post("/", (req, res, next) => {
 
 /* ================= GET ================= */
 
-router.get("/", getContactMessages);
+router.get("/", portalAccess, getContactMessages);
 
 /* ================= UPDATE STATUS ================= */
 
@@ -42,7 +58,7 @@ router.patch(
 
 /* ================= DELETE ================= */
 
-router.delete("/:id", requirePortalToken, async (req, res) => {
+router.delete("/:id", portalAccess, async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -62,6 +78,10 @@ router.delete("/:id", requirePortalToken, async (req, res) => {
         message: "Contact enquiry not found",
       });
     }
+
+    console.log(
+      `[DELETE SUCCESS] Contact enquiry: ${id}`
+    );
 
     return res.status(200).json({
       success: true,
